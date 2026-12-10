@@ -913,6 +913,12 @@ input[type="checkbox"] {
   font-weight: 650;
 }
 
+.form-hint {
+  color: #74808c;
+  font-size: 10px;
+  line-height: 16px;
+}
+
 .form input:not([type="checkbox"]),
 .form select {
   width: 100%;

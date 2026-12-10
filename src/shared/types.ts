@@ -172,6 +172,7 @@ export interface VaultEvent {
     | "ARCHIVE_COMMITTED"
     | "RESOURCE_RESTORED"
     | "RESOURCE_RENAMED"
+    | "RESOURCE_UPDATED"
     | "SNAPSHOT_CREATED"
     | "IMPORT_COMPLETED";
   resourceId?: string;
@@ -318,6 +319,12 @@ export type VaultCommand =
       type: "UPDATE_RESOURCE_TITLE";
       resourceId: string;
       customTitle: string;
+    }
+  | {
+      type: "UPDATE_RESOURCE_DETAILS";
+      resourceId: string;
+      customTitle: string;
+      originalUrl: string;
     }
   | { type: "TOGGLE_PROTECTED"; resourceId: string }
   | { type: "TOGGLE_RESOURCE_PIN"; resourceId: string }

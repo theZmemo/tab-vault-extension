@@ -2,6 +2,26 @@
 
 All notable changes to Tab Vault are documented in this file.
 
+## [0.0.37] - 2026-12-10
+
+### Added
+
+- Archived resources can update the saved address used for future opens while
+  preserving names, pins, groups, notes, visits, and historical snapshots.
+
+### Safety
+
+- Address editing is disabled while any open, sleeping, or deep-sleeping
+  instance exists.
+- Invalid protocols and addresses already owned by another normalized resource
+  are rejected without closing the editor.
+
+### Tests
+
+- Added browser coverage for open-resource protection, archived address edits,
+  invalid and duplicate rejection, metadata preservation, and immutable
+  snapshot URLs.
+
 ## [0.0.36] - 2026-11-19
 
 ### Changed

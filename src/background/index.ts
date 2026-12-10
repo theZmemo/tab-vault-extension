@@ -3206,6 +3206,76 @@ async function updateSettings(
   return settings;
 }
 
+async function updateResourceDetails(
+  resourceId: string,
+  customTitle: string,
+  originalUrl: string,
+): Promise<void> {
+  const normalizedTitle = customTitle.trim();
+  const requestedUrl = originalUrl.trim();
+  const normalized = normalizeUrl(requestedUrl);
+  if (!normalized) {
+    throw new Error(t("invalidResourceUrl"));
+  }
+  const dedupeKey = await createDedupeKey(normalized.normalizedUrl);
+  const now = Date.now();
+
+  await db.transaction(
+    "rw",
+    [
+      db.resources,
+      db.tabInstances,
+      db.deepSleepRecoveries,
+      db.events,
+    ],
+    async () => {
+      const resource = await db.resources.get(resourceId);
+      if (!resource) {
+        throw new Error(t("resourceMissing"));
+      }
+      const urlChanged = requestedUrl !== resource.originalUrl;
+      if (urlChanged) {
+        const [instance, recovery, duplicate] = await Promise.all([
+          db.tabInstances.where("resourceId").equals(resourceId).first(),
+          db.deepSleepRecoveries
+            .where("resourceId")
+            .equals(resourceId)
+            .first(),
+          db.resources.where("dedupeKey").equals(dedupeKey).first(),
+        ]);
+        if (instance || recovery) {
+          throw new Error(t("resourceUrlEditUnavailable"));
+        }
+        if (duplicate && duplicate.id !== resourceId) {
+          throw new Error(t("resourceUrlDuplicate"));
+        }
+      }
+
+      await db.resources.update(resourceId, {
+        customTitle: normalizedTitle || undefined,
+        originalUrl: normalized.originalUrl,
+        normalizedUrl: normalized.normalizedUrl,
+        dedupeKey,
+        domain: normalized.domain,
+        updatedAt: now,
+      });
+      await db.events.add({
+        type: "RESOURCE_UPDATED",
+        resourceId,
+        payload: {
+          customTitle: normalizedTitle,
+          originalTitle: getResourceSavedTitle(resource),
+          previousUrl: resource.originalUrl,
+          originalUrl: normalized.originalUrl,
+          urlChanged,
+        },
+        createdAt: now,
+      });
+    },
+  );
+  await broadcastChange();
+}
+
 async function updateResourceTitle(
   resourceId: string,
   customTitle: string,
@@ -3598,6 +3668,13 @@ async function handleCommand(
       return updateSettings(command.settings);
     case "UPDATE_RESOURCE_TITLE":
       await updateResourceTitle(command.resourceId, command.customTitle);
+      return undefined;
+    case "UPDATE_RESOURCE_DETAILS":
+      await updateResourceDetails(
+        command.resourceId,
+        command.customTitle,
+        command.originalUrl,
+      );
       return undefined;
     case "TOGGLE_PROTECTED": {
       const resource = await db.resources.get(command.resourceId);

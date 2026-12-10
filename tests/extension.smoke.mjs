@@ -623,8 +623,15 @@ try {
   ).toHaveCount(0);
 
   await resourceRow
-    .getByRole("button", { name: "重命名页面", exact: true })
+    .getByRole("button", { name: "编辑已保存页面", exact: true })
     .click();
+  await expect(panel.getByLabel("保存地址")).toBeDisabled();
+  await expect(
+    panel.getByText(
+      "修改地址前需先归档或关闭该页面的全部实例。",
+      { exact: true },
+    ),
+  ).toBeVisible();
   await panel.getByLabel("页面名称").fill("治理 SQL · 自定义");
   await panel.getByRole("button", { name: "保存", exact: true }).click();
   await expect(
@@ -1380,6 +1387,7 @@ try {
 
   const deletionPage = await context.newPage();
   await deletionPage.goto("http://127.0.0.1:4178/delete?id=100");
+  const deletionOriginalUrl = deletionPage.url();
   await expect(deletionPage).toHaveTitle("待删除页面");
   await panel.getByLabel("搜索资源").fill("待删除页面");
   const deletionRow = panel
@@ -1401,6 +1409,104 @@ try {
   await expect(deletionRow.getByText("已归档", { exact: true })).toBeVisible({
     timeout: 10_000,
   });
+  const deletionResourceBeforeEdit = await panel.evaluate(
+    async (resourceId) => {
+      const response = await chrome.runtime.sendMessage({ type: "GET_STATE" });
+      return response.data.resources.find(
+        (resource) => resource.id === resourceId,
+      );
+    },
+    deletionResourceId,
+  );
+  await deletionRow
+    .getByRole("button", { name: "编辑已保存页面", exact: true })
+    .click();
+  const savedAddressInput = panel.getByLabel("保存地址");
+  await expect(savedAddressInput).toBeEnabled();
+  await expect(
+    panel.getByText(
+      "仅影响以后打开；已有快照继续保留原地址。",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await panel.screenshot({
+    path: join(artifactsPath, "saved-page-editor.png"),
+    fullPage: true,
+  });
+  await expectVisibleIconGeometry(panel, "saved page editor");
+  await savedAddressInput.fill("chrome://settings");
+  await panel.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(
+    panel.getByText(
+      "请输入完整的 HTTP、HTTPS 或文件地址",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(panel.locator(".modal")).toBeVisible();
+  await savedAddressInput.fill("http://127.0.0.1:4178/report?id=42");
+  await panel.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(
+    panel.getByText("已有其他保存页面使用该地址", { exact: true }),
+  ).toBeVisible();
+  await expect(panel.locator(".modal")).toBeVisible();
+  const editedSavedUrl = "http://127.0.0.1:4178/edited?id=100";
+  await savedAddressInput.fill(editedSavedUrl);
+  await panel.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(
+    panel.getByText("已保存页面已更新", { exact: true }),
+  ).toBeVisible();
+  await expect(panel.locator(".modal")).toHaveCount(0);
+  const deletionResourceAfterEdit = await panel.evaluate(
+    async (resourceId) => {
+      const response = await chrome.runtime.sendMessage({ type: "GET_STATE" });
+      return response.data.resources.find(
+        (resource) => resource.id === resourceId,
+      );
+    },
+    deletionResourceId,
+  );
+  expect(deletionResourceAfterEdit).toMatchObject({
+    id: deletionResourceBeforeEdit.id,
+    originalUrl: editedSavedUrl,
+    normalizedUrl: editedSavedUrl,
+    domain: deletionResourceBeforeEdit.domain,
+    title: deletionResourceBeforeEdit.title,
+    visitCount: deletionResourceBeforeEdit.visitCount,
+    protected: deletionResourceBeforeEdit.protected,
+  });
+  const snapshotsAfterAddressEdit = await panel.evaluate(
+    () =>
+      new Promise((resolveSnapshots, rejectSnapshots) => {
+        const request = indexedDB.open("tab-vault");
+        request.onerror = () => rejectSnapshots(request.error);
+        request.onsuccess = () => {
+          const query = request.result
+            .transaction("snapshots", "readonly")
+            .objectStore("snapshots")
+            .getAll();
+          query.onerror = () => rejectSnapshots(query.error);
+          query.onsuccess = () => resolveSnapshots(query.result);
+        };
+      }),
+  );
+  expect(
+    snapshotsAfterAddressEdit.some((snapshot) =>
+      snapshot.tabs.some(
+        (tab) =>
+          tab.resourceId === deletionResourceId &&
+          tab.url === deletionOriginalUrl,
+      ),
+    ),
+  ).toBe(true);
+  expect(
+    snapshotsAfterAddressEdit.some((snapshot) =>
+      snapshot.tabs.some(
+        (tab) =>
+          tab.resourceId === deletionResourceId &&
+          tab.url === editedSavedUrl,
+      ),
+    ),
+  ).toBe(false);
   panel.once("dialog", (dialog) => dialog.accept());
   await deletionRow
     .getByRole("button", { name: "永久删除", exact: true })
@@ -1699,6 +1805,11 @@ try {
           chrome.runtime.getManifest().permissions?.includes("contextMenus"),
         ),
         archiveRestore: true,
+        openResourceAddressProtected: true,
+        archivedResourceAddressEditable: true,
+        invalidAndDuplicateAddressRejected: true,
+        addressEditPreservesMetadataAndSnapshots: true,
+        savedPageEditorScreenshot: "artifacts/saved-page-editor.png",
         permanentDelete: true,
         snapshot: true,
         snapshotInspectionLoadsNoTabs: true,

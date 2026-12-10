@@ -1,6 +1,6 @@
 # Chrome Web Store 发布资料
 
-版本：0.0.36
+版本：0.0.37
 
 插件内产品介绍：`about.html`，从扩展“设置”中打开。
 
@@ -46,6 +46,7 @@ Save, organize, search, deduplicate, sleep, and restore browser tabs locally.
 - 四级深睡标签使用原站 favicon，确认页显示低饱和版本；缓存不可用时回退本地灰色休眠星标。
 - 更新或重新加载扩展时，旧版后台占位页会逐个迁移为无脚本轻量停放状态，避免扩展渲染进程积累。
 - 安全归档，在本地写入成功后才关闭真实标签。
+- 已归档页面可修改以后打开时使用的保存地址；打开或休眠实例不会被静默改址，重复地址和无效协议会被拒绝。
 - 自动及手动会话快照；恢复中心可整批重建全部窗口和标签，但只创建轻量休眠标签，不加载原网站。选择标签并确认后才加载对应页面。
 - JSON 备份导出、校验和合并导入。
 - 自动适配简中、繁中、英、日、韩、西、法、德、葡、俄语及系统深浅色模式。
@@ -90,6 +91,9 @@ Key features:
 - Confirmation tabs use a dimmed website favicon and fall back to a local gray
   sleep indicator when the cached favicon is unavailable.
 - Safe archiving that persists data before closing live tabs.
+- Archived pages can update the address used for future opens. Live or sleeping
+  instances are never silently redirected, and invalid or duplicate addresses
+  are rejected.
 - Automatic and manual session snapshots can rebuild every saved window and
   tab as inert sleeping tabs without loading original websites. A page loads
   only after the user selects its restored tab and confirms.
@@ -160,6 +164,6 @@ Privacy:
 - [ ] 商店中英文说明与本文件一致。
 - [ ] 隐私权规范与 `PRIVACY.md` 一致。
 - [ ] 隐私政策 URL 已公开访问。
-- [ ] 截图来自 0.0.36 最新界面且尺寸合规。
+- [ ] 截图来自 0.0.37 最新界面且尺寸合规。
 - [ ] 权限理由逐项填写，无额外权限。
 - [ ] 初次发布先选择“未公开”完成审核验证，再切换公开范围。

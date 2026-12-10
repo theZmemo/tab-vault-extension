@@ -70,7 +70,7 @@ const en = {
   aboutDuplicateFeature:
     "Find repeated pages, distinguish tracking-only variants, and close extras safely.",
   aboutArchiveFeature:
-    "Archive only after local data is saved, then reopen the page whenever it is needed.",
+    "Archive only after local data is saved, update its future address safely, then reopen whenever needed.",
   aboutCleanupFeature:
     "Review stale records before deletion while pinned, grouped, protected, and snapshotted pages stay safe.",
   aboutBackupFeature:
@@ -183,6 +183,11 @@ const en = {
     "The backup contains page URLs, titles, groups, rules, and session snapshots.",
   backupTooLarge: "Backup files must be 50 MB or smaller",
   renamePage: "Rename page",
+  editSavedPage: "Edit saved page",
+  savedPageUpdated: "Saved page updated",
+  invalidResourceUrl: "Enter a complete HTTP, HTTPS, or file URL",
+  resourceUrlDuplicate:
+    "Another saved page already uses this address",
   pinned: "Pinned",
   pinResource: "Pin resource",
   unpinResource: "Unpin resource",
@@ -220,6 +225,11 @@ const en = {
   unprotectPage: "Unprotect page",
   protectPage: "Protect page",
   pageName: "Page name",
+  savedAddress: "Saved address",
+  resourceUrlEditHint:
+    "Changes future opens only. Existing snapshots keep their original address.",
+  resourceUrlEditUnavailable:
+    "Archive or close every instance before changing this address.",
   originalTitle: "Saved title",
   restoreOriginalTitle: "Restore saved title",
   editPermanentGroup: "Edit permanent group",
@@ -417,7 +427,8 @@ const zh: Record<MessageKey, string> = {
     "跨全库搜索手工名称、保存时名称、实时标题、URL、域名和备注。",
   aboutSleepFeature: "四级渐进式释放内存，从原生休眠到带确认保护的深度休眠。",
   aboutDuplicateFeature: "识别重复页面和仅跟踪参数差异，安全关闭多余标签。",
-  aboutArchiveFeature: "本地数据保存成功后才关闭真实标签，需要时可随时重新打开。",
+  aboutArchiveFeature:
+    "本地数据保存成功后才关闭真实标签，可安全修改以后打开的地址并随时重开。",
   aboutCleanupFeature:
     "删除前先审核陈旧记录，置顶、分组、保护及快照页面始终排除。",
   aboutBackupFeature: "随时导出、校验并合并完整的本地 JSON 备份。",
@@ -521,6 +532,10 @@ const zh: Record<MessageKey, string> = {
   backupWarning: "备份包含页面 URL、标题、分组、规则和会话快照，请妥善保存。",
   backupTooLarge: "备份文件不能超过 50 MB",
   renamePage: "重命名页面",
+  editSavedPage: "编辑已保存页面",
+  savedPageUpdated: "已保存页面已更新",
+  invalidResourceUrl: "请输入完整的 HTTP、HTTPS 或文件地址",
+  resourceUrlDuplicate: "已有其他保存页面使用该地址",
   pinned: "已置顶",
   pinResource: "置顶资源",
   unpinResource: "取消置顶",
@@ -554,6 +569,9 @@ const zh: Record<MessageKey, string> = {
   unprotectPage: "取消保护",
   protectPage: "保护页面",
   pageName: "页面名称",
+  savedAddress: "保存地址",
+  resourceUrlEditHint: "仅影响以后打开；已有快照继续保留原地址。",
+  resourceUrlEditUnavailable: "修改地址前需先归档或关闭该页面的全部实例。",
   originalTitle: "保存时名称",
   restoreOriginalTitle: "恢复保存时名称",
   editPermanentGroup: "编辑永久分组",

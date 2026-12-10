@@ -843,6 +843,30 @@ export function App() {
     }
   };
 
+  const updateSavedResource = async (
+    resourceId: string,
+    customTitle: string,
+    originalUrl: string,
+  ): Promise<void> => {
+    setBusy(true);
+    try {
+      await sendCommand({
+        type: "UPDATE_RESOURCE_DETAILS",
+        resourceId,
+        customTitle,
+        originalUrl,
+      });
+      await loadState();
+      setDialog(null);
+      setRenamingResource(null);
+      setToast(t("savedPageUpdated"));
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : t("actionFailed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const sleepEligibleTabs = async (
     scope: SleepScope,
     warningAccepted = false,
@@ -2042,24 +2066,23 @@ export function App() {
       {dialog === "rename-resource" && renamingResource && (
         <RenameResourceDialog
           resource={renamingResource}
+          busy={busy}
+          canEditUrl={
+            !state.instances.some(
+              (instance) => instance.resourceId === renamingResource.id,
+            )
+          }
           onClose={() => {
             setDialog(null);
             setRenamingResource(null);
           }}
-          onSave={(customTitle) => {
-            void run(
-              {
-                type: "UPDATE_RESOURCE_TITLE",
-                resourceId: renamingResource.id,
-                customTitle,
-              },
-              customTitle.trim()
-                ? t("pageNameUpdated")
-                : t("originalTitleRestored"),
-            );
-            setDialog(null);
-            setRenamingResource(null);
-          }}
+          onSave={(customTitle, originalUrl) =>
+            void updateSavedResource(
+              renamingResource.id,
+              customTitle,
+              originalUrl,
+            )
+          }
         />
       )}
 
@@ -2613,7 +2636,7 @@ function ResourceRow({
             {displayTitle}
           </button>
           <IconButton
-            label={t("renamePage")}
+            label={t("editSavedPage")}
             className="rename-resource-button"
             onClick={onRename}
           >
@@ -2744,25 +2767,30 @@ function ResourceRow({
 
 function RenameResourceDialog({
   resource,
+  busy,
+  canEditUrl,
   onClose,
   onSave,
 }: {
   resource: Resource;
+  busy: boolean;
+  canEditUrl: boolean;
   onClose: () => void;
-  onSave: (customTitle: string) => void;
+  onSave: (customTitle: string, originalUrl: string) => void;
 }) {
   const [customTitle, setCustomTitle] = useState(
     getResourceDisplayTitle(resource),
   );
+  const [originalUrl, setOriginalUrl] = useState(resource.originalUrl);
 
   return (
-    <Modal title={t("renamePage")} onClose={onClose}>
+    <Modal title={t("editSavedPage")} onClose={onClose}>
       <form
         className="form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (customTitle.trim()) {
-            onSave(customTitle);
+          if (customTitle.trim() && originalUrl.trim()) {
+            onSave(customTitle, originalUrl);
           }
         }}
       >
@@ -2777,30 +2805,55 @@ function RenameResourceDialog({
             }
           />
         </label>
+        <label>
+          <span>{t("savedAddress")}</span>
+          <input
+            value={originalUrl}
+            disabled={!canEditUrl || busy}
+            spellcheck={false}
+            onInput={(event) =>
+              setOriginalUrl(
+                (event.currentTarget as HTMLInputElement).value,
+              )
+            }
+          />
+          <small className="form-hint">
+            {canEditUrl
+              ? t("resourceUrlEditHint")
+              : t("resourceUrlEditUnavailable")}
+          </small>
+        </label>
         <div className="resource-origin">
           <span>{t("originalTitle")}</span>
           <strong>{getResourceSavedTitle(resource)}</strong>
-          <code>{resource.originalUrl}</code>
         </div>
         <div className="form-actions">
           {resource.customTitle && (
             <button
               type="button"
               className="button-secondary"
-              onClick={() => onSave("")}
+              disabled={busy}
+              onClick={() => onSave("", originalUrl)}
             >
               <RotateCcw size={14} />
               {t("restoreOriginalTitle")}
             </button>
           )}
           <span className="form-spacer" />
-          <button type="button" className="button-ghost" onClick={onClose}>
+          <button
+            type="button"
+            className="button-ghost"
+            disabled={busy}
+            onClick={onClose}
+          >
             {t("cancel")}
           </button>
           <button
             type="submit"
             className="button-primary"
-            disabled={!customTitle.trim()}
+            disabled={
+              busy || !customTitle.trim() || !originalUrl.trim()
+            }
           >
             {t("save")}
           </button>
