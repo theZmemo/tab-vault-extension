@@ -1997,6 +1997,28 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.setting-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.setting-copy span {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.memory-guard-metrics {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.memory-release-button {
+  height: 34px;
+  white-space: nowrap;
+}
+
 .settings-form .browser-side-setting {
   min-height: 62px;
   padding-top: 12px;

@@ -84,6 +84,8 @@ export async function ensureDatabaseDefaults(): Promise<VaultSettings> {
       existing.autoCapture !== merged.autoCapture ||
       existing.autoDiscardEnabled !== merged.autoDiscardEnabled ||
       existing.autoDiscardMinutes !== merged.autoDiscardMinutes ||
+      existing.memoryGuardEnabled !== merged.memoryGuardEnabled ||
+      existing.memoryGuardTabLimit !== merged.memoryGuardTabLimit ||
       existing.snapshotIntervalMinutes !== merged.snapshotIntervalMinutes ||
       existing.restoreConcurrency !== merged.restoreConcurrency ||
       existing.recentClosedRetentionDays !==

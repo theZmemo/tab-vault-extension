@@ -59,6 +59,7 @@ import type {
   Collection,
   CollectionColor,
   CloseDuplicateTabsResult,
+  MemoryReleaseResult,
   Resource,
   ResourceRuntimeState,
   Rule,
@@ -593,6 +594,7 @@ export function App() {
     RESOURCE_RENDER_BATCH,
   );
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<DialogKey>(null);
   const [busy, setBusy] = useState(false);
@@ -691,6 +693,11 @@ export function App() {
   }, [state?.collections]);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query), 140);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  useEffect(() => {
     if (!toast) {
       return;
     }
@@ -709,6 +716,21 @@ export function App() {
       if (successMessage) {
         setToast(successMessage);
       }
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : t("actionFailed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const releaseMemory = async (): Promise<void> => {
+    setBusy(true);
+    try {
+      const result = await sendCommand<MemoryReleaseResult>({
+        type: "RELEASE_MEMORY",
+      });
+      await loadState();
+      setToast(t("memoryReleased", { count: result.discarded }));
     } catch (error) {
       setToast(error instanceof Error ? error.message : t("actionFailed"));
     } finally {
@@ -982,7 +1004,7 @@ export function App() {
     ],
   );
 
-  const hasSearchQuery = query.trim().length > 0;
+  const hasSearchQuery = debouncedQuery.trim().length > 0;
   const searchIndex = useMemo(() => {
     if (!hasSearchQuery || resourceViews.length === 0) {
       return null;
@@ -1012,15 +1034,15 @@ export function App() {
       return null;
     }
     const resultIds = new Set(
-      searchIndex.search(query).map((result) => String(result.id)),
+      searchIndex.search(debouncedQuery).map((result) => String(result.id)),
     );
     for (const item of resourceViews) {
-      if (matchesResourceSubstring(item.resource, query)) {
+      if (matchesResourceSubstring(item.resource, debouncedQuery)) {
         resultIds.add(item.resource.id);
       }
     }
     return resultIds;
-  }, [query, resourceViews, searchIndex]);
+  }, [debouncedQuery, resourceViews, searchIndex]);
   const isPinnedOrdering = view === "pinned" && searchResultIds === null;
 
   const visibleResources = useMemo(() => {
@@ -1954,6 +1976,7 @@ export function App() {
           browserPanelSide={browserPanelSide}
           onClose={() => setDialog(null)}
           onOpenCleanup={() => setDialog("cleanup")}
+          onReleaseMemory={releaseMemory}
           onSave={(settings) => {
             void run({ type: "UPDATE_SETTINGS", settings }, t("settingsSaved"));
             setDialog(null);
@@ -3162,12 +3185,14 @@ function SettingsDialog({
   browserPanelSide,
   onClose,
   onOpenCleanup,
+  onReleaseMemory,
   onSave,
 }: {
   settings: VaultSettings;
   browserPanelSide: "left" | "right";
   onClose: () => void;
   onOpenCleanup: () => void;
+  onReleaseMemory: () => Promise<void>;
   onSave: (settings: Partial<VaultSettings>) => void;
 }) {
   const [autoDiscardEnabled, setAutoDiscardEnabled] = useState(
@@ -3176,6 +3201,13 @@ function SettingsDialog({
   const [autoDiscardMinutes, setAutoDiscardMinutes] = useState(
     settings.autoDiscardMinutes,
   );
+  const [memoryGuardEnabled, setMemoryGuardEnabled] = useState(
+    settings.memoryGuardEnabled,
+  );
+  const [memoryGuardTabLimit, setMemoryGuardTabLimit] = useState(
+    settings.memoryGuardTabLimit,
+  );
+  const [releasingMemory, setReleasingMemory] = useState(false);
   const [snapshotIntervalMinutes, setSnapshotIntervalMinutes] = useState(
     settings.snapshotIntervalMinutes,
   );
@@ -3196,6 +3228,8 @@ function SettingsDialog({
           onSave({
             autoDiscardEnabled,
             autoDiscardMinutes,
+            memoryGuardEnabled,
+            memoryGuardTabLimit,
             snapshotIntervalMinutes,
             restoreConcurrency,
           });
@@ -3253,6 +3287,51 @@ function SettingsDialog({
               }
             />
           </label>
+        </div>
+        <div className="setting-row">
+          <div className="setting-copy">
+            <strong>{t("memoryGuard")}</strong>
+            <span>{t("memoryGuardHint")}</span>
+          </div>
+          <Toggle
+            label={t("memoryGuard")}
+            checked={memoryGuardEnabled}
+            onChange={setMemoryGuardEnabled}
+          />
+        </div>
+        <div className="settings-metrics memory-guard-metrics">
+          <label>
+            <span>{t("memoryGuardTabLimit")}</span>
+            <input
+              type="number"
+              min="20"
+              max="1000"
+              step="10"
+              value={memoryGuardTabLimit}
+              disabled={!memoryGuardEnabled}
+              onInput={(event) =>
+                setMemoryGuardTabLimit(
+                  Number((event.currentTarget as HTMLInputElement).value),
+                )
+              }
+            />
+          </label>
+          <button
+            type="button"
+            className="button-secondary memory-release-button"
+            disabled={releasingMemory}
+            onClick={async () => {
+              setReleasingMemory(true);
+              try {
+                await onReleaseMemory();
+              } finally {
+                setReleasingMemory(false);
+              }
+            }}
+          >
+            <Zap size={14} />
+            {t("releaseMemoryNow")}
+          </button>
         </div>
         <div className="browser-side-setting">
           <div>

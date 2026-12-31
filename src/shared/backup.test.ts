@@ -49,6 +49,8 @@ function makeBackup(): VaultExport {
       autoCapture: true,
       autoDiscardEnabled: true,
       autoDiscardMinutes: 30,
+      memoryGuardEnabled: true,
+      memoryGuardTabLimit: 120,
       snapshotIntervalMinutes: 5,
       restoreConcurrency: 5,
       recentClosedRetentionDays: 30,

@@ -2,6 +2,27 @@
 
 All notable changes to Tab Vault are documented in this file.
 
+## [0.0.38] - 2026-12-31
+
+### Added
+
+- Added memory guard with a configurable loaded-tab threshold and a manual
+  "Release memory now" action. Safe background tabs are discarded oldest-first;
+  active, pinned, audible, loading, protected, and browser-internal tabs are
+  skipped.
+
+### Performance
+
+- Stopped writing a `TAB_CAPTURED` event for every tab update and periodic
+  snapshot.
+- Built session snapshots from existing tab instances and resources instead of
+  recapturing every tab on each maintenance cycle.
+- Coalesced background change broadcasts to avoid full side-panel state reloads
+  during bursts of tab events.
+- Debounced search indexing while typing.
+- Pruned legacy `TAB_CAPTURED` events after startup and during maintenance to
+  reclaim IndexedDB space.
+
 ## [0.0.37] - 2026-12-10
 
 ### Added

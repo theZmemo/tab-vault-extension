@@ -203,6 +203,10 @@ function isSettings(value: unknown): value is VaultSettings {
     typeof value.autoCapture === "boolean" &&
     typeof value.autoDiscardEnabled === "boolean" &&
     isFiniteNumber(value.autoDiscardMinutes) &&
+    (value.memoryGuardEnabled === undefined ||
+      typeof value.memoryGuardEnabled === "boolean") &&
+    (value.memoryGuardTabLimit === undefined ||
+      isFiniteNumber(value.memoryGuardTabLimit)) &&
     isFiniteNumber(value.snapshotIntervalMinutes) &&
     isFiniteNumber(value.restoreConcurrency) &&
     isFiniteNumber(value.recentClosedRetentionDays) &&

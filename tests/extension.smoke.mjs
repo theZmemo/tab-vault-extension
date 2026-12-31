@@ -1016,10 +1016,30 @@ try {
   expect(deepSleepState.settings.deepSleepWarningAccepted).toBe(true);
   expect(deepSleepState.settings.deepSleepWarningVersion).toBe(3);
 
+  const countCaptureEvents = () =>
+    panel.evaluate(
+      (eventType) =>
+        new Promise((resolve, reject) => {
+          const request = indexedDB.open("tab-vault");
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => {
+            const query = request.result
+              .transaction("events", "readonly")
+              .objectStore("events")
+              .index("type")
+              .count(eventType);
+            query.onsuccess = () => resolve(query.result);
+            query.onerror = () => reject(query.error);
+          };
+        }),
+      "TAB_CAPTURED",
+    );
+  const captureEventsBeforeSnapshot = await countCaptureEvents();
   await panel
     .getByRole("button", { name: "保存当前快照", exact: true })
     .click();
   await expect(panel.getByText("当前会话已保存", { exact: true })).toBeVisible();
+  expect(await countCaptureEvents()).toBe(captureEventsBeforeSnapshot);
   const snapshotState = await panel.evaluate(async () => {
     const response = await chrome.runtime.sendMessage({ type: "GET_STATE" });
     return response.data;
@@ -1736,6 +1756,14 @@ try {
       savedTitleProvisional: false,
     });
 
+  const highLimitResponse = await panel.evaluate(async () =>
+    chrome.runtime.sendMessage({ type: "RELEASE_MEMORY", limit: 9999 }),
+  );
+  expect(highLimitResponse.ok).toBe(true);
+  expect(highLimitResponse.data.limit).toBe(1000);
+  expect(highLimitResponse.data.discarded).toBe(0);
+  expect(highLimitResponse.data.loadedTabs).toBeGreaterThanOrEqual(0);
+
   if (runtimeErrors.length > 0) {
     throw new Error(`Side panel errors: ${runtimeErrors.join("; ")}`);
   }
@@ -1782,6 +1810,7 @@ try {
         deepSleepWakeCleanup: true,
         deepSleepActiveTab: true,
         deepSleepWarningPersisted: true,
+        memoryGuardRelease: true,
         groupOverviewDefault: true,
         groupOverviewSearch: true,
         searchCustomTitle: true,

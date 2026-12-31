@@ -186,6 +186,8 @@ export interface VaultSettings {
   autoCapture: boolean;
   autoDiscardEnabled: boolean;
   autoDiscardMinutes: number;
+  memoryGuardEnabled: boolean;
+  memoryGuardTabLimit: number;
   snapshotIntervalMinutes: number;
   restoreConcurrency: number;
   recentClosedRetentionDays: number;
@@ -233,6 +235,12 @@ export interface WakeResourcesResult {
   failed: number;
 }
 
+export interface MemoryReleaseResult {
+  discarded: number;
+  loadedTabs: number;
+  limit: number;
+}
+
 export interface CloseDuplicateTabsResult {
   closed: number;
   remaining: number;
@@ -266,6 +274,7 @@ export type VaultCommand =
       scope: "window" | "all" | "force-all";
       windowId?: number;
     }
+  | { type: "RELEASE_MEMORY"; limit?: number }
   | { type: "DEEP_SLEEP_ELIGIBLE_TABS" }
   | { type: "DEEP_SLEEP_TAB"; tabId: number }
   | { type: "RESTORE_DEEP_SLEEP_TAB" }

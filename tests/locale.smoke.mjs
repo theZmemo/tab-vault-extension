@@ -191,7 +191,7 @@ const profilePath = join(
 );
 
 async function readToggleGeometry(page) {
-  return page.locator(".toggle").evaluate((toggle) => {
+  return page.locator(".setting-row .toggle").first().evaluate((toggle) => {
     const knob = toggle.querySelector(":scope > span");
     if (!knob) {
       return null;
@@ -465,13 +465,13 @@ try {
   });
   const initialToggleGeometry = await readToggleGeometry(panel);
   expectToggleGeometry(initialToggleGeometry, initialToggleGeometry.checked);
-  await panel.locator(".toggle").click();
+  await panel.locator(".setting-row .toggle").first().click();
   await panel.waitForTimeout(180);
   expectToggleGeometry(
     await readToggleGeometry(panel),
     !initialToggleGeometry.checked,
   );
-  await panel.locator(".toggle").click();
+  await panel.locator(".setting-row .toggle").first().click();
   await panel.waitForTimeout(180);
   expectToggleGeometry(
     await readToggleGeometry(panel),

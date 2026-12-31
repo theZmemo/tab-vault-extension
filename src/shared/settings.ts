@@ -5,6 +5,8 @@ export const DEFAULT_SETTINGS: VaultSettings = {
   autoCapture: true,
   autoDiscardEnabled: true,
   autoDiscardMinutes: 30,
+  memoryGuardEnabled: true,
+  memoryGuardTabLimit: 120,
   snapshotIntervalMinutes: 5,
   restoreConcurrency: 5,
   recentClosedRetentionDays: 30,
@@ -52,6 +54,16 @@ export function normalizeSettings(
       DEFAULT_SETTINGS.autoDiscardMinutes,
       5,
       1440,
+    ),
+    memoryGuardEnabled:
+      typeof input?.memoryGuardEnabled === "boolean"
+        ? input.memoryGuardEnabled
+        : DEFAULT_SETTINGS.memoryGuardEnabled,
+    memoryGuardTabLimit: boundedNumber(
+      input?.memoryGuardTabLimit,
+      DEFAULT_SETTINGS.memoryGuardTabLimit,
+      20,
+      1000,
     ),
     snapshotIntervalMinutes: boundedNumber(
       input?.snapshotIntervalMinutes,

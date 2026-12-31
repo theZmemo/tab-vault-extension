@@ -45,6 +45,7 @@ import type {
   CollectionMembership,
   CloseDuplicateTabsResult,
   DeepSleepRecovery,
+  MemoryReleaseResult,
   Resource,
   Rule,
   Snapshot,
@@ -73,6 +74,7 @@ const SUSPENDED_PAGE_URL = chrome.runtime.getURL("suspended.html");
 const DEEP_SLEEP_CLOSE_CONFIRMATION_MS = 3_000;
 const TITLE_STABILITY_DELAY_MS = 2_000;
 const TITLE_STABILITY_WAIT_TIMEOUT_MS = 7_000;
+const BROADCAST_COALESCE_MS = 300;
 const SAVED_TITLE_MIGRATION_VERSION = 3;
 type CaptureLoadState = "reset" | "complete";
 type CaptureTitleState = "reset" | "pending" | "settled";
@@ -91,12 +93,25 @@ let bootstrapPromise: Promise<void> | null = null;
 let deepSleepRebuildPromise: Promise<void> | null = null;
 let legacyDeepSleepMigrationPromise: Promise<void> | null = null;
 
-async function broadcastChange(): Promise<void> {
-  try {
-    await chrome.runtime.sendMessage({ type: "VAULT_DATA_CHANGED" });
-  } catch {
-    // The side panel is normally closed, so no receiver is expected.
+let broadcastPromise: Promise<void> | null = null;
+
+function broadcastChange(): Promise<void> {
+  if (!broadcastPromise) {
+    broadcastPromise = new Promise<void>((resolve) => {
+      setTimeout(() => {
+        void chrome.runtime
+          .sendMessage({ type: "VAULT_DATA_CHANGED" })
+          .catch(() => {
+            // The side panel is normally closed, so no receiver is expected.
+          })
+          .finally(() => {
+            broadcastPromise = null;
+            resolve();
+          });
+      }, BROADCAST_COALESCE_MS);
+    });
   }
+  return broadcastPromise;
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -608,7 +623,7 @@ async function captureParkedDeepSleepingTab(
 
 async function captureTab(
   tab: chrome.tabs.Tab,
-  eventType: "TAB_CAPTURED" | "RESOURCE_RESTORED" = "TAB_CAPTURED",
+  _eventType: "TAB_CAPTURED" | "RESOURCE_RESTORED" = "TAB_CAPTURED",
   notify = true,
   options: {
     loadState?: CaptureLoadState;
@@ -686,7 +701,6 @@ async function captureTab(
       db.deepSleepRecoveries,
       db.memberships,
       db.rules,
-      db.events,
     ],
     async () => {
       const previousInstance = await db.tabInstances.get(tab.id!);
@@ -853,18 +867,6 @@ async function captureTab(
       if (memberships.length > 0) {
         await db.memberships.bulkPut(memberships);
       }
-
-      await db.events.add({
-        type: eventType,
-        resourceId: resource.id,
-        browserTabId: tab.id,
-        payload: {
-          title: resource.title,
-          windowId: tab.windowId,
-          index: tab.index,
-        },
-        createdAt: now,
-      });
 
       capturedResource = resource;
     },
@@ -1134,10 +1136,6 @@ async function createSnapshot(
         guardedTabIds.has(tab.id)),
   );
 
-  for (const tab of eligibleTabs) {
-    await captureTab(tab, "TAB_CAPTURED", false);
-  }
-
   const instances = await db.tabInstances.toArray();
   const eligibleTabIds = new Set(eligibleTabs.map((tab) => tab.id));
   await preserveResourceTitles(
@@ -1167,10 +1165,20 @@ async function createSnapshot(
       }
 
       const group = groups.get(tab.groupId);
+      const isParkedDeepSleepTab =
+        isDeepSleepPageUrl(tab.url ?? "", SUSPENDED_PAGE_URL) ||
+        guardedTabIds.has(tab.id!);
+      const currentUrl = isParkedDeepSleepTab
+        ? resource.originalUrl
+        : (tab.pendingUrl ?? tab.url ?? resource.originalUrl);
+      const currentTitle = isParkedDeepSleepTab
+        ? getResourceDisplayTitle(resource)
+        : (getCompletedTabTitle(tab, tab.status === "complete") ??
+          getResourceDisplayTitle(resource));
       result.push({
         resourceId: resource.id,
-        url: resource.originalUrl,
-        title: getResourceDisplayTitle(resource),
+        url: currentUrl,
+        title: currentTitle,
         windowKey: String(tab.windowId),
         index: tab.index,
         pinned: tab.pinned,
@@ -1326,6 +1334,53 @@ async function discardEligibleTabs(
 
   await broadcastChange();
   return discardedCount;
+}
+
+function isMemoryHeavyTab(tab: chrome.tabs.Tab): boolean {
+  return (
+    tab.id !== undefined &&
+    !tab.discarded &&
+    normalizeUrl(tab.url ?? "") !== null
+  );
+}
+
+async function releaseMemory(
+  requestedLimit?: number,
+): Promise<MemoryReleaseResult> {
+  const limit =
+    requestedLimit === undefined
+      ? 0
+      : Math.min(1000, Math.max(20, Math.round(requestedLimit)));
+  const tabs = await chrome.tabs.query({});
+  const loadedTabs = tabs.filter(isMemoryHeavyTab).length;
+  const excess = Math.max(0, loadedTabs - limit);
+  const candidates = tabs
+    .filter((tab) => isSafeToDiscard(tab, Number.POSITIVE_INFINITY))
+    .sort(
+      (left, right) =>
+        (left.lastAccessed ?? 0) - (right.lastAccessed ?? 0),
+    );
+
+  let discarded = 0;
+  for (const tab of candidates) {
+    if (discarded >= excess) {
+      break;
+    }
+    try {
+      if (await discardTab(tab, true)) {
+        discarded += 1;
+      }
+    } catch {
+      // One unavailable tab must not stop memory recovery.
+    }
+  }
+
+  await broadcastChange();
+  return {
+    discarded,
+    loadedTabs: Math.max(0, loadedTabs - discarded),
+    limit,
+  };
 }
 
 async function deepSleepTab(
@@ -3509,7 +3564,12 @@ async function importData(data: VaultExport): Promise<void> {
   await broadcastChange();
 }
 
+async function pruneLegacyCaptureEvents(): Promise<void> {
+  await db.events.where("type").equals("TAB_CAPTURED").delete();
+}
+
 async function runMaintenance(): Promise<void> {
+  await ensureBootstrapped();
   const settings = await ensureDatabaseDefaults();
   if (settings.autoDiscardEnabled) {
     const cutoff = Date.now() - settings.autoDiscardMinutes * 60_000;
@@ -3525,7 +3585,16 @@ async function runMaintenance(): Promise<void> {
     }
   }
 
+  if (settings.memoryGuardEnabled) {
+    try {
+      await releaseMemory(settings.memoryGuardTabLimit);
+    } catch {
+      // Memory guard must not block snapshot maintenance.
+    }
+  }
+
   await createSnapshot("automatic");
+  await pruneLegacyCaptureEvents();
   const eventCutoff =
     Date.now() - settings.recentClosedRetentionDays * 24 * 60 * 60_000;
   await db.events.where("createdAt").below(eventCutoff).delete();
@@ -3556,6 +3625,9 @@ async function bootstrap(): Promise<void> {
   await rebuildMissingDeepSleepingTabs();
   await syncOpenTabs();
   await createSnapshot("automatic");
+  setTimeout(() => {
+    void pruneLegacyCaptureEvents().catch(() => undefined);
+  }, 10_000);
 }
 
 function ensureBootstrapped(): Promise<void> {
@@ -3592,6 +3664,8 @@ async function handleCommand(
       return wakeResources(command.resourceIds);
     case "DISCARD_ELIGIBLE_TABS":
       return discardEligibleTabs(command.scope, command.windowId);
+    case "RELEASE_MEMORY":
+      return releaseMemory(command.limit);
     case "DEEP_SLEEP_ELIGIBLE_TABS":
       return deepSleepEligibleTabs();
     case "DEEP_SLEEP_TAB":

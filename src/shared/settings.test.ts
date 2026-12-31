@@ -10,12 +10,14 @@ describe("normalizeSettings", () => {
     expect(
       normalizeSettings({
         autoDiscardMinutes: 1,
+        memoryGuardTabLimit: 1,
         snapshotIntervalMinutes: 90,
         restoreConcurrency: 3.7,
         recentClosedRetentionDays: Number.NaN,
       }),
     ).toMatchObject({
       autoDiscardMinutes: 5,
+      memoryGuardTabLimit: 20,
       snapshotIntervalMinutes: 60,
       restoreConcurrency: 4,
       recentClosedRetentionDays: 30,
